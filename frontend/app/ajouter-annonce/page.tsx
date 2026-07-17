@@ -3,6 +3,7 @@ import { useState, useEffect, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BsCamera, BsArrowLeft, BsCheck2Circle, BsGeoAlt, BsTag } from "react-icons/bs";
 import Header from "../../components/Header";
+import { CAMPUS_LOCATIONS } from "../../lib/constants";
 
 // Définition de l'interface pour l'utilisateur
 interface UserSession {
@@ -16,7 +17,13 @@ export default function AjouterAnnonce() {
   const [image, setImage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState<boolean>(false);
-  const [form, setForm] = useState({ titre: "", prix: "", ville: "Dakar" });
+  
+  // Remplacement de 'ville' par 'localisation' initialisé sur le premier campus par défaut
+  const [form, setForm] = useState({ 
+    titre: "", 
+    prix: "", 
+    localisation: CAMPUS_LOCATIONS[0] || "CAMPUS POLYTECH" 
+  });
 
   useEffect(() => {
     const savedUser = localStorage.getItem("user_session");
@@ -27,7 +34,7 @@ export default function AjouterAnnonce() {
     }
   }, [router]);
 
-  // TYPAGE DU COMPRESSEUR D'IMAGE
+  // COMPRESSEUR D'IMAGE
   const compressImage = (file: File): Promise<string> => {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -52,7 +59,7 @@ export default function AjouterAnnonce() {
     });
   };
 
-  // TYPAGE DU CHANGEMENT D'IMAGE
+  // CHANGEMENT D'IMAGE
   const handleImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -61,7 +68,7 @@ export default function AjouterAnnonce() {
     }
   };
 
-  // TYPAGE DE LA SOUMISSION
+  // SOUMISSION DE L'ANNONCE
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!image || isUploading || !user) return;
@@ -91,8 +98,9 @@ export default function AjouterAnnonce() {
     };
 
     const payload = JSON.stringify({
-      ...form,
+      titre: form.titre,
       prix: Math.round(Math.abs(Number(form.prix))),
+      localisation: form.localisation,
       image,
       whatsapp: user.tel,
       vendeur: user.nom,
@@ -144,6 +152,7 @@ export default function AjouterAnnonce() {
                   type="text"
                   placeholder="TITRE DE L'ANNONCE"
                   required
+                  value={form.titre}
                   className="w-full pl-14 pr-6 py-6 bg-zinc-50 rounded-[28px] border-none focus:ring-4 focus:ring-green-100 text-sm font-black uppercase tracking-tight transition-all outline-none"
                   onChange={(e) => setForm({ ...form, titre: e.target.value })}
                 />
@@ -156,23 +165,31 @@ export default function AjouterAnnonce() {
                 inputMode="numeric"
                 placeholder="0"
                 required
+                value={form.prix}
                 className="w-full pl-16 pr-6 py-6 bg-green-50/50 rounded-[28px] border-none focus:ring-4 focus:ring-green-100 text-2xl font-black text-green-700 placeholder:text-green-200 transition-all outline-none"
                 onChange={(e) => setForm({ ...form, prix: e.target.value })}
               />
             </div>
 
+            {/* SÉLECTEUR DE FILIÈRE / HUB DE CAMPUS */}
             <div className="relative">
               <BsGeoAlt className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300" size={18} />
               <select
-                className="w-full pl-14 pr-6 py-6 bg-zinc-50 rounded-[28px] border-none focus:ring-4 focus:ring-green-100 text-sm font-black uppercase tracking-widest transition-all outline-none appearance-none"
-                onChange={(e) => setForm({ ...form, ville: e.target.value })}
+                value={form.localisation}
+                className="w-full pl-14 pr-10 py-6 bg-zinc-50 rounded-[28px] border-none focus:ring-4 focus:ring-green-100 text-sm font-black uppercase tracking-widest transition-all outline-none appearance-none cursor-pointer"
+                onChange={(e) => setForm({ ...form, localisation: e.target.value })}
               >
-                <option value="Dakar">Dakar</option>
-                <option value="Thiès">Thiès</option>
-                <option value="Mbour">Mbour</option>
-                <option value="Saint-Louis">Saint-Louis</option>
-                <option value="Touba">Touba</option>
+                {CAMPUS_LOCATIONS.map((campus) => (
+                  <option key={campus} value={campus}>
+                    {campus}
+                  </option>
+                ))}
               </select>
+              <div className="pointer-events-none absolute inset-y-0 right-6 flex items-center text-zinc-400">
+                <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                  <path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/>
+                </svg>
+              </div>
             </div>
           </div>
 

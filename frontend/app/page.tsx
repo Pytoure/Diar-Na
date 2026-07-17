@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { Search, Plus, MapPin, RefreshCcw, Sparkles } from "lucide-react";
 import AnnonceCard from "../components/AnnonceCard";
 import Header from "../components/Header";
+import { CAMPUS_LOCATIONS } from "../lib/constants";
 
-// 1. DÉFINITION DE L'INTERFACE (Le contrat technique de Diar na)
+// 1. INTERFACE TECHNIQUE (Mise à jour avec localisation)
 interface Annonce {
   _id: string;
   titre: string;
   prix: number | string;
   image: string;
-  ville: string;
+  localisation: string; // Remplacement de ville par localisation
   whatsapp: string;
   statut: string;
 }
@@ -19,13 +20,14 @@ interface Annonce {
 export default function Home() {
   const router = useRouter();
   
-  // 2. TYPAGE DU STATE : On indique que le tableau contiendra des objets de type Annonce
+  // 2. ÉTATS DU COMPOSANT
   const [annonces, setAnnonces] = useState<Annonce[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>("");
-  const [selectedVille, setSelectedVille] = useState<string>("Toutes");
+  const [selectedCampus, setSelectedCampus] = useState<string>("TOUT LE CAMPUS");
 
-  const villes = ["Toutes", "Dakar", "Thiès", "Diamniadio", "Saint-Louis", "Mbour", "Saly", "Touba", "Ziguinchor"];
+  // Liste des filtres : On ajoute l'option globale en majuscules pour le style DIAR NA
+  const campusFilters = ["TOUT LE CAMPUS", ...CAMPUS_LOCATIONS];
 
   const fetchAnnonces = async () => {
     setLoading(true);
@@ -34,7 +36,7 @@ export default function Home() {
       const data = await res.json();
       
       if (Array.isArray(data)) {
-        // Filtrage strict avec typage explicite de l'argument 'a'
+        // On ne garde que les produits qui n'ont pas encore été vendus
         const disponibles = data.filter((a: Annonce) => a.statut !== "vendu");
         setAnnonces(disponibles);
       }
@@ -49,10 +51,16 @@ export default function Home() {
     fetchAnnonces();
   }, []);
 
+  // 3. LOGIQUE DE FILTRAGE MULTI-CRITÈRES
   const filteredAnnonces = annonces.filter((a: Annonce) => {
     const matchSearch = a.titre.toLowerCase().includes(search.toLowerCase());
-    const matchVille = selectedVille === "Toutes" || a.ville === selectedVille;
-    return matchSearch && matchVille;
+    
+    // Normalisation en majuscules pour éviter tout conflit de casse
+    const matchCampus = 
+      selectedCampus === "TOUT LE CAMPUS" || 
+      a.localisation?.toUpperCase() === selectedCampus.toUpperCase();
+      
+    return matchSearch && matchCampus;
   });
 
   return (
@@ -67,7 +75,7 @@ export default function Home() {
             <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
             <input
               type="text"
-              placeholder="Trouvez votre pépite..."
+              placeholder="Trouvez votre pépite sur le campus..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-16 pr-6 py-6 rounded-[30px] bg-zinc-50 border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none placeholder:text-zinc-300 tracking-tight"
@@ -83,26 +91,26 @@ export default function Home() {
           </button>
         </section>
 
-        {/* EXPLORATION PAR VILLE */}
+        {/* EXPLORATION PAR HUB UNIVERSITAIRE */}
         <div className="mb-12">
           <div className="flex items-center gap-2 mb-5 ml-2">
             <div className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">
                 <MapPin size={12} className="text-green-600" />
             </div>
-            <span className="text-[10px] font-black uppercase tracking-[0.3em] text-zinc-400">Proche de Malicounda & au-delà</span>
+            <span className="text-[10px] font-black uppercase tracking-[0.3em] text-zinc-400">Proche de Fandène & au-delà</span>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-6 no-scrollbar -mx-4 px-4">
-            {villes.map((ville) => (
+            {campusFilters.map((campus) => (
               <button
-                key={ville}
-                onClick={() => setSelectedVille(ville)}
+                key={campus}
+                onClick={() => setSelectedCampus(campus)}
                 className={`whitespace-nowrap px-10 py-4 rounded-full text-[11px] font-black uppercase tracking-widest transition-all shadow-sm ${
-                  selectedVille === ville
+                  selectedCampus === campus
                     ? "bg-green-600 text-white shadow-lg shadow-green-100 scale-105"
                     : "bg-white text-zinc-400 border border-zinc-100 hover:border-green-200 hover:text-green-600"
                 }`}
               >
-                {ville}
+                {campus}
               </button>
             ))}
           </div>
@@ -117,7 +125,7 @@ export default function Home() {
                 </h2>
                 <Sparkles size={20} className="text-yellow-400 fill-yellow-400" />
             </div>
-            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-[0.4em] mt-1">Sélection Premium Diar na</p>
+            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-[0.4em] mt-1">Sélection Économie Étudiante</p>
           </div>
           <button 
             onClick={fetchAnnonces} 
@@ -143,7 +151,7 @@ export default function Home() {
                 La perle rare n&apos;est pas encore là...
               </p>
               <button 
-                onClick={() => {setSearch(""); setSelectedVille("Toutes")}}
+                onClick={() => {setSearch(""); setSelectedCampus("TOUT LE CAMPUS")}}
                 className="text-green-600 font-black text-[10px] uppercase tracking-[0.3em] hover:bg-green-600 hover:text-white px-8 py-4 rounded-full border-2 border-green-600 transition-all"
               >
                 Réinitialiser les filtres

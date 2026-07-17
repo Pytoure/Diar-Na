@@ -3,14 +3,15 @@ import React, { useState, useEffect, FormEvent } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { BsArrowLeft, BsCheck2Circle, BsGeoAlt, BsTag } from "react-icons/bs";
 import Header from "@/components/Header";
+import { CAMPUS_LOCATIONS } from "@/lib/constants";
 
-// 1. DÉFINITION DE L'INTERFACE POUR TES DONNÉES
+// 1. DÉFINITION DE L'INTERFACE ALIGNÉE SUR LE CAMPUS
 interface Annonce {
   _id: string;
   titre: string;
   prix: number | string;
   image: string;
-  ville: string;
+  localisation: string; // Remplacement de ville par localisation
   description?: string;
 }
 
@@ -19,7 +20,7 @@ export default function ModifierAnnonce() {
   const params = useParams();
   const id = params.id as string;
 
-  const [form, setForm] = useState({ titre: "", prix: "", ville: "", description: "" });
+  const [form, setForm] = useState({ titre: "", prix: "", localisation: "", description: "" });
   const [image, setImage] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [updating, setUpdating] = useState<boolean>(false);
@@ -30,14 +31,14 @@ export default function ModifierAnnonce() {
         const res = await fetch(`/api/annonces?t=${Date.now()}`, { cache: 'no-store' });
         const data: Annonce[] = await res.json();
         
-        // TYPAGE : 'a' est maintenant reconnu comme une 'Annonce'
+        // Recherche de l'annonce correspondante sur le campus
         const item = data.find((a: Annonce) => a._id === id);
 
         if (item) {
           setForm({
             titre: item.titre,
             prix: String(item.prix),
-            ville: item.ville,
+            localisation: item.localisation || CAMPUS_LOCATIONS[0],
             description: item.description || "",
           });
           setImage(item.image);
@@ -136,19 +137,25 @@ export default function ModifierAnnonce() {
               />
             </div>
 
+            {/* SÉLECTEUR DE HUB DE CAMPUS HARMONISÉ */}
             <div className="relative group">
               <BsGeoAlt className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={18} />
               <select
-                value={form.ville}
-                className="w-full pl-14 pr-6 py-6 bg-zinc-50 rounded-[28px] border-none font-black uppercase tracking-widest focus:ring-4 focus:ring-green-100 transition-all outline-none appearance-none"
-                onChange={(e) => setForm({ ...form, ville: e.target.value })}
+                value={form.localisation}
+                className="w-full pl-14 pr-10 py-6 bg-zinc-50 rounded-[28px] border-none font-black uppercase tracking-widest focus:ring-4 focus:ring-green-100 transition-all outline-none appearance-none cursor-pointer"
+                onChange={(e) => setForm({ ...form, localisation: e.target.value })}
               >
-                <option value="Dakar">Dakar</option>
-                <option value="Thiès">Thiès</option>
-                <option value="Diamniadio">Diamniadio</option>
-                <option value="Saint-Louis">Saint-Louis</option>
-                <option value="Mbour">Mbour</option>
+                {CAMPUS_LOCATIONS.map((campus) => (
+                  <option key={campus} value={campus}>
+                    {campus}
+                  </option>
+                ))}
               </select>
+              <div className="pointer-events-none absolute inset-y-0 right-6 flex items-center text-zinc-400">
+                <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                  <path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/>
+                </svg>
+              </div>
             </div>
           </div>
 

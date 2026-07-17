@@ -2,7 +2,7 @@ import dbConnect from "@/lib/mongodb";
 import Annonce from "@/models/Annonce";
 import { NextResponse } from "next/server";
 
-export async function PATCH(request, { params }) {
+export async function PATCH(request: Request, { params }: { params: any }) {
   try {
     await dbConnect();
     
@@ -10,6 +10,12 @@ export async function PATCH(request, { params }) {
     const body = await request.json();
 
     console.log(`Tentative PATCH sur ID: ${id}`, body);
+
+    // Si le client tente d'envoyer "ville" par mégarde, on fait la conversion vers "localisation"
+    if (body.ville && !body.localisation) {
+      body.localisation = body.ville;
+      delete body.ville;
+    }
 
     // OPTIMISATION : Utilisation de returnDocument: 'after' pour supprimer le warning
     // et .lean() pour garantir que l'objet JS possède bien toutes les propriétés
@@ -36,7 +42,7 @@ export async function PATCH(request, { params }) {
   }
 }
 
-export async function DELETE(request, { params }) {
+export async function DELETE(request: Request, { params }: { params: any }) {
   try {
     await dbConnect();
     const { id } = await params; 
@@ -44,6 +50,7 @@ export async function DELETE(request, { params }) {
     if (!annonceSupprimee) return NextResponse.json({ error: "Inexistante" }, { status: 404 });
     return NextResponse.json({ message: "Supprimée" }, { status: 200 });
   } catch (error) {
+    console.error("ERREUR DELETE:", error);
     return NextResponse.json({ error: "Erreur" }, { status: 500 });
   }
 }

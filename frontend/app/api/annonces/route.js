@@ -8,7 +8,7 @@ export const fetchCache = 'force-no-store';
 export const maxDuration = 60;
 
 // 1. PUBLIER (POST)
-export async function POST(request) {
+export async function POST(request: Request) {
   try {
     await dbConnect();
     const data = await request.json();
@@ -16,7 +16,8 @@ export async function POST(request) {
     const cleanData = {
       titre: data.titre.trim().toUpperCase(),
       prix: Math.round(Math.abs(Number(data.prix))),
-      ville: data.ville,
+      // PIVOT UNIVERSITAIRE : On enregistre le campus/hub à la place de la ville
+      localisation: data.localisation || "HORS CAMPUS", 
       image: data.image,
       whatsapp: data.whatsapp,
       vendeur: data.vendeur,
@@ -27,6 +28,7 @@ export async function POST(request) {
     const nouvelleAnnonce = await Annonce.create(cleanData);
     return NextResponse.json(nouvelleAnnonce, { status: 201 });
   } catch (error) {
+    console.error("ERREUR POST ANNONCE:", error);
     return NextResponse.json({ error: "Erreur Publication" }, { status: 500 });
   }
 }
@@ -37,11 +39,11 @@ export async function GET() {
     await dbConnect();
 
     // STRATÉGIE DE FIABILITÉ :
-    // - On inclut impérativement "statut" dans le .select()
-    // - On trie par date de création
+    // - On inclut impérativement "localisation" et "statut" dans le .select()
+    // - On trie par date de création décroissante
     const annonces = await Annonce.find({})
       .sort({ createdAt: -1 })
-      .select("titre prix image ville whatsapp statut") // NE PAS OUBLIER LE STATUT ICI
+      .select("titre prix image localisation whatsapp statut") // MAJ ici
       .lean(); 
 
     // ANTICACHE RADICAL : On interdit au navigateur et au serveur de mémoriser
@@ -55,6 +57,7 @@ export async function GET() {
       },
     });
   } catch (error) {
+    console.error("ERREUR GET ANNONCES:", error);
     return NextResponse.json({ error: "Erreur Récupération" }, { status: 500 });
   }
 }

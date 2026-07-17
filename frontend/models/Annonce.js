@@ -12,10 +12,11 @@ const AnnonceSchema = new mongoose.Schema({
     set: v => Math.round(v), 
     min: 0
   },
-  ville: { 
+  // PIVOT UNIVERSITAIRE : Remplacement de "ville" par "localisation"
+  localisation: { 
     type: String, 
     required: true,
-    default: "Dakar"
+    default: "HORS CAMPUS"
   },
   description: { 
     type: String,
@@ -33,8 +34,7 @@ const AnnonceSchema = new mongoose.Schema({
     type: String, 
     required: true 
   },
-  // NOUVEAU : Gestion de l'état de l'annonce
-  // 'disponible' par défaut, passera à 'vendu' via ta route PATCH
+  // Gestion de l'état de l'annonce
   statut: {
     type: String,
     enum: ["disponible", "vendu"],

@@ -4,14 +4,14 @@ import Link from "next/link";
 import { BsWhatsapp, BsHeart, BsHeartFill } from "react-icons/bs";
 import { IoLocationOutline } from "react-icons/io5";
 
-// 1. DÉFINITION DU CONTRAT (Interface)
+// 1. DÉFINITION DU CONTRAT (Interface) - PIVOT UNIVERSITAIRE
 interface AnnonceCardProps {
   _id: string;
   id?: string; // Optionnel pour éviter les erreurs de mapping
   titre: string;
   prix?: number | string;
   image: string;
-  ville: string;
+  localisation: string; // Remplacement de ville par localisation
   whatsapp: string;
   statut: string;
 }
@@ -22,7 +22,7 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
   titre, 
   prix = 0, 
   image, 
-  ville, 
+  localisation, // Reçu du backend
   whatsapp, 
   statut 
 }) => {
@@ -45,26 +45,26 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
     }
   }, [itemID]);
 
- const toggleFavori = (e: React.MouseEvent) => {
-  e.preventDefault();
-  e.stopPropagation();
-  if (!itemID) return;
+  const toggleFavori = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!itemID) return;
 
-  const favoris = JSON.parse(localStorage.getItem("favoris") || "[]");
-  
-  if (favori) {
-    const nouveauxFavoris = favoris.filter((item: any) => (item._id !== itemID && item.id !== itemID));
-    localStorage.setItem("favoris", JSON.stringify(nouveauxFavoris));
-    setFavori(false);
-  } else {
-    const nouvelleAnnonce = { _id: itemID, id: itemID, titre, prix, image, ville, whatsapp };
-    localStorage.setItem("favoris", JSON.stringify([...favoris, nouvelleAnnonce]));
-    setFavori(true);
-  }
+    const favoris = JSON.parse(localStorage.getItem("favoris") || "[]");
+    
+    if (favori) {
+      const nouveauxFavoris = favoris.filter((item: any) => (item._id !== itemID && item.id !== itemID));
+      localStorage.setItem("favoris", JSON.stringify(nouveauxFavoris));
+      setFavori(false);
+    } else {
+      const nouvelleAnnonce = { _id: itemID, id: itemID, titre, prix, image, localisation, whatsapp };
+      localStorage.setItem("favoris", JSON.stringify([...favoris, nouvelleAnnonce]));
+      setFavori(true);
+    }
 
-  // OPTIMISATION : On propage l'événement pour synchroniser le Header et le reste du site !
-  window.dispatchEvent(new Event("storage"));
-};
+    // OPTIMISATION : On propage l'événement pour synchroniser le Header et le reste du site !
+    window.dispatchEvent(new Event("storage"));
+  };
 
   const lienProduit = `${currentUrl}/produit/${itemID}`;
   const messageWhatsApp = encodeURIComponent(
@@ -116,7 +116,8 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
         
         <div className="flex items-center gap-1 text-zinc-400 text-[9px] font-bold uppercase tracking-[0.2em] mb-5">
           <IoLocationOutline size={14} className="text-green-600" />
-          <span>{ville}</span>
+          {/* Affiche fièrement le campus à la place de la ville */}
+          <span className="truncate">{localisation}</span>
         </div>
 
         {whatsapp && statut !== "vendu" ? (
