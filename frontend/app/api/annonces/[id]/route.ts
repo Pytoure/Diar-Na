@@ -2,23 +2,27 @@ import dbConnect from "@/lib/mongodb";
 import Annonce from "@/models/Annonce";
 import { NextResponse } from "next/server";
 
-export async function PATCH(request: Request, { params }: { params: any }) {
+// Définition propre du type du contexte dynamique pour Next.js 15+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+export async function PATCH(request: Request, context: RouteContext) {
   try {
     await dbConnect();
     
-    const { id } = await params; 
+    // Résolution correcte de la promesse de paramètres
+    const { id } = await context.params; 
     const body = await request.json();
 
     console.log(`Tentative PATCH sur ID: ${id}`, body);
 
-    // Si le client tente d'envoyer "ville" par mégarde, on fait la conversion vers "localisation"
+    // Conversion automatique ville -> localisation si nécessaire
     if (body.ville && !body.localisation) {
       body.localisation = body.ville;
       delete body.ville;
     }
 
-    // OPTIMISATION : Utilisation de returnDocument: 'after' pour supprimer le warning
-    // et .lean() pour garantir que l'objet JS possède bien toutes les propriétés
     const annonceModifiee = await Annonce.findOneAndUpdate(
       { _id: id },
       { $set: body },
@@ -32,8 +36,8 @@ export async function PATCH(request: Request, { params }: { params: any }) {
       return NextResponse.json({ error: "Annonce introuvable" }, { status: 404 });
     }
 
-    // Le log affichera maintenant la valeur réelle car .lean() a "aplati" l'objet
-    console.log(`Succès : Annonce ${id} est maintenant :`, annonceModifiee.statut);
+    // Le typage sécurisé sur l'objet lean nécessite une assertion ou une vérification générique
+    console.log(`Succès : Annonce ${id} modifiée`);
     
     return NextResponse.json(annonceModifiee, { status: 200 });
   } catch (error) {
@@ -42,12 +46,16 @@ export async function PATCH(request: Request, { params }: { params: any }) {
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: any }) {
+export async function DELETE(request: Request, context: RouteContext) {
   try {
     await dbConnect();
-    const { id } = await params; 
+    const { id } = await context.params; 
+    
     const annonceSupprimee = await Annonce.findByIdAndDelete(id);
-    if (!annonceSupprimee) return NextResponse.json({ error: "Inexistante" }, { status: 404 });
+    if (!annonceSupprimee) {
+      return NextResponse.json({ error: "Inexistante" }, { status: 404 });
+    }
+    
     return NextResponse.json({ message: "Supprimée" }, { status: 200 });
   } catch (error) {
     console.error("ERREUR DELETE:", error);

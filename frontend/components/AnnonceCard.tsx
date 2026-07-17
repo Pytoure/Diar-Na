@@ -4,14 +4,13 @@ import Link from "next/link";
 import { BsWhatsapp, BsHeart, BsHeartFill } from "react-icons/bs";
 import { IoLocationOutline } from "react-icons/io5";
 
-// 1. DÉFINITION DU CONTRAT (Interface) - PIVOT UNIVERSITAIRE
 interface AnnonceCardProps {
   _id: string;
-  id?: string; // Optionnel pour éviter les erreurs de mapping
+  id?: string;
   titre: string;
   prix?: number | string;
   image: string;
-  localisation: string; // Remplacement de ville par localisation
+  localisation: string;
   whatsapp: string;
   statut: string;
 }
@@ -22,7 +21,7 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
   titre, 
   prix = 0, 
   image, 
-  localisation, // Reçu du backend
+  localisation, 
   whatsapp, 
   statut 
 }) => {
@@ -30,19 +29,25 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
   const [isMounted, setIsMounted] = useState(false);
   const [currentUrl, setCurrentUrl] = useState("");
 
-  // Sécurité pour l'ID (MongoDB utilise _id)
   const itemID = _id || id;
 
-  useEffect(() => {
-    setIsMounted(true);
-    if (typeof window !== "undefined") {
-      setCurrentUrl(window.location.origin);
-      const favoris = JSON.parse(localStorage.getItem("favoris") || "[]");
-      if (itemID) {
-        const found = favoris.some((item: any) => (item._id === itemID || item.id === itemID));
-        setFavori(found);
+useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsMounted(true);
+      
+      if (typeof window !== "undefined") {
+        setCurrentUrl(window.location.origin);
+        // Typage du tableau récupéré depuis le localStorage
+        const favoris: AnnonceCardProps[] = JSON.parse(localStorage.getItem("favoris") || "[]");
+        if (itemID) {
+          // Remplacement du 'item: any' par la structure stricte
+          const found = favoris.some((item) => (item._id === itemID || item.id === itemID));
+          setFavori(found);
+        }
       }
-    }
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, [itemID]);
 
   const toggleFavori = (e: React.MouseEvent) => {
@@ -50,19 +55,20 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
     e.stopPropagation();
     if (!itemID) return;
 
-    const favoris = JSON.parse(localStorage.getItem("favoris") || "[]");
+    // Même chose ici : on type explicitement le tableau de favoris
+    const favoris: AnnonceCardProps[] = JSON.parse(localStorage.getItem("favoris") || "[]");
     
     if (favori) {
-      const nouveauxFavoris = favoris.filter((item: any) => (item._id !== itemID && item.id !== itemID));
+      // Filtrage proprement typé
+      const nouveauxFavoris = favoris.filter((item) => (item._id !== itemID && item.id !== itemID));
       localStorage.setItem("favoris", JSON.stringify(nouveauxFavoris));
       setFavori(false);
     } else {
-      const nouvelleAnnonce = { _id: itemID, id: itemID, titre, prix, image, localisation, whatsapp };
+      const nouvelleAnnonce: AnnonceCardProps = { _id: itemID, id: itemID, titre, prix, image, localisation, whatsapp, statut };
       localStorage.setItem("favoris", JSON.stringify([...favoris, nouvelleAnnonce]));
       setFavori(true);
     }
 
-    // OPTIMISATION : On propage l'événement pour synchroniser le Header et le reste du site !
     window.dispatchEvent(new Event("storage"));
   };
 
@@ -95,6 +101,7 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
         )}
 
         <button
+          type="button"
           onClick={toggleFavori}
           className="absolute top-4 right-4 p-3 rounded-2xl bg-white/80 backdrop-blur-md text-zinc-800 transition-all active:scale-75 shadow-lg z-20 hover:bg-white hover:text-red-500"
         >
@@ -116,7 +123,6 @@ const AnnonceCard: React.FC<AnnonceCardProps> = ({
         
         <div className="flex items-center gap-1 text-zinc-400 text-[9px] font-bold uppercase tracking-[0.2em] mb-5">
           <IoLocationOutline size={14} className="text-green-600" />
-          {/* Affiche fièrement le campus à la place de la ville */}
           <span className="truncate">{localisation}</span>
         </div>
 

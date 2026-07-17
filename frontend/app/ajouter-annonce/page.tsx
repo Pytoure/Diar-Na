@@ -5,7 +5,6 @@ import { BsCamera, BsArrowLeft, BsCheck2Circle, BsGeoAlt, BsTag } from "react-ic
 import Header from "../../components/Header";
 import { CAMPUS_LOCATIONS } from "../../lib/constants";
 
-// Définition de l'interface pour l'utilisateur
 interface UserSession {
   nom: string;
   tel: string;
@@ -14,24 +13,29 @@ interface UserSession {
 export default function AjouterAnnonce() {
   const router = useRouter();
   const [user, setUser] = useState<UserSession | null>(null);
+  const [loading, setLoading] = useState<boolean>(true); // AJOUT : État de chargement initial
   const [image, setImage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   
-  // Remplacement de 'ville' par 'localisation' initialisé sur le premier campus par défaut
   const [form, setForm] = useState({ 
     titre: "", 
     prix: "", 
     localisation: CAMPUS_LOCATIONS[0] || "CAMPUS POLYTECH" 
   });
 
-  useEffect(() => {
+useEffect(() => {
     const savedUser = localStorage.getItem("user_session");
-    if (!savedUser) {
-      router.push("/connexion");
-    } else {
-      setUser(JSON.parse(savedUser));
-    }
+    
+    // On repousse la mise à jour à la prochaine boucle d'événement
+    setTimeout(() => {
+      if (!savedUser) {
+        router.push("/connexion");
+      } else {
+        setUser(JSON.parse(savedUser));
+      }
+      setLoading(false);
+    }, 0);
   }, [router]);
 
   // COMPRESSEUR D'IMAGE
@@ -103,12 +107,22 @@ export default function AjouterAnnonce() {
       localisation: form.localisation,
       image,
       whatsapp: user.tel,
-      vendeur: user.nom,
+      vendedor: user.nom,
       statut: "disponible"
     });
 
     xhr.send(payload);
   };
+
+  // CORRECTION : On attend que le chargement soit fini. 
+  // Si pas d'utilisateur après le chargement, on bloque l'UI le temps de la redirection.
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <div className="w-10 h-10 border-[5px] border-zinc-100 border-t-zinc-950 rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!user) return null;
 
@@ -117,7 +131,7 @@ export default function AjouterAnnonce() {
       <Header />
       <main className="pt-28 px-4 max-w-md mx-auto">
         <div className="flex items-center justify-between mb-8">
-          <button onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center bg-zinc-50 rounded-2xl active:scale-90 transition-all border border-zinc-100">
+          <button type="button" onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center bg-zinc-50 rounded-2xl active:scale-90 transition-all border border-zinc-100">
             <BsArrowLeft size={20} />
           </button>
           <div className="flex flex-col items-center">
@@ -171,7 +185,6 @@ export default function AjouterAnnonce() {
               />
             </div>
 
-            {/* SÉLECTEUR DE FILIÈRE / HUB DE CAMPUS */}
             <div className="relative">
               <BsGeoAlt className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300" size={18} />
               <select
@@ -227,7 +240,7 @@ export default function AjouterAnnonce() {
               </div>
             )}
           </div>
-        </form>
+       </form>
       </main>
     </div>
   );
