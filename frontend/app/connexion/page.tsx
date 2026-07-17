@@ -11,7 +11,6 @@ export default function Connexion() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // TYPAGE : FormEvent<HTMLFormElement> garantit la sécurité sur la soumission
   const handleConnexion = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
@@ -29,9 +28,9 @@ export default function Connexion() {
       const data = await res.json();
 
       if (res.ok) {
+        // Sauvegarde de la session globale (valable sur n'importe quel appareil désormais)
         localStorage.setItem("user_session", JSON.stringify(data));
-        // Redirection forcée vers l'accueil
-        window.location.href = "/";
+        window.location.href = "/mes-annonces"; // On l'envoie directement voir son stock synchronisé
       } else {
         alert(data.error || "Identifiants incorrects");
       }
@@ -42,11 +41,9 @@ export default function Connexion() {
     }
   };
 
-  // TYPAGE : ChangeEvent pour les inputs pour une précision totale
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const { type, value } = e.target;
-    const key = type === "tel" ? "tel" : "pass";
-    setForm(prev => ({ ...prev, [key]: value }));
+    const { name, value } = e.target;
+    setForm(prev => ({ ...prev, [name]: value }));
   };
 
   return (
@@ -54,11 +51,10 @@ export default function Connexion() {
       <Header />
       <main className="max-w-md mx-auto pt-32 px-6 pb-20">
         
-        {/* LOGO TALISMAN */}
         <div className="flex justify-center mb-8 animate-in fade-in zoom-in duration-700">
-            <div className="w-20 h-20 bg-zinc-50 rounded-[30px] flex items-center justify-center border border-zinc-100 shadow-inner">
-                <BsShieldLock size={32} className="text-green-600" />
-            </div>
+          <div className="w-20 h-20 bg-zinc-50 rounded-[30px] flex items-center justify-center border border-zinc-100 shadow-inner">
+            <BsShieldLock size={32} className="text-green-600" />
+          </div>
         </div>
 
         <div className="bg-white p-2 md:p-4">
@@ -67,7 +63,7 @@ export default function Connexion() {
               Diar <span className="text-green-600">na</span>
             </h1>
             <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.3em] mt-3">
-                Accédez à votre espace résilience
+              Accédez à votre espace résilience
             </p>
           </div>
 
@@ -77,12 +73,13 @@ export default function Connexion() {
               <BsPhone className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
               <input
                 type="tel"
+                name="tel"
                 placeholder="Numéro de téléphone"
                 required
                 disabled={loading}
                 className="w-full pl-16 pr-6 py-6 bg-zinc-50 rounded-[28px] border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none disabled:opacity-50"
                 value={form.tel}
-                onChange={(e) => setForm({...form, tel: e.target.value})}
+                onChange={handleChange}
               />
             </div>
 
@@ -91,12 +88,13 @@ export default function Connexion() {
               <BsLock className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
               <input
                 type={showPass ? "text" : "password"}
+                name="pass"
                 placeholder="Mot de passe"
                 required
                 disabled={loading}
                 className="w-full pl-16 pr-16 py-6 bg-zinc-50 rounded-[28px] border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none disabled:opacity-50"
                 value={form.pass}
-                onChange={(e) => setForm({...form, pass: e.target.value})}
+                onChange={handleChange}
               />
               <button
                 type="button"
@@ -107,7 +105,6 @@ export default function Connexion() {
               </button>
             </div>
 
-            {/* BOUTON SE CONNECTER */}
             <button 
               type="submit" 
               disabled={loading}
@@ -135,9 +132,8 @@ export default function Connexion() {
           </div>
         </div>
 
-        {/* FOOTER DISCRET */}
         <p className="text-center mt-20 text-[8px] font-bold text-zinc-300 uppercase tracking-[0.5em]">
-            Sécurisé par l&apos;anti-magie de Malicounda
+          Sécurisé par l&apos;anti-magie de Malicounda
         </p>
       </main>
     </div>

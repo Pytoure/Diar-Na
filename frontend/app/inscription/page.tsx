@@ -1,5 +1,5 @@
 "use client";
-import { useState, FormEvent } from "react"; // Importation du type FormEvent
+import { useState, FormEvent, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BsPhone, BsLock, BsPerson, BsArrowRight, BsEye, BsEyeSlash, BsStars } from "react-icons/bs";
 import Header from "../../components/Header";
@@ -11,7 +11,6 @@ export default function Inscription() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Ajout du type FormEvent<HTMLFormElement> pour satisfaire le compilateur
   const handleInscription = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
@@ -30,8 +29,15 @@ export default function Inscription() {
       const data = await res.json();
 
       if (res.ok) {
-        localStorage.setItem("user_session", JSON.stringify(data));
-        window.location.href = "/connexion";
+        // L'API renvoie l'objet contenant { nom, tel, id }, on le stocke directement
+        localStorage.setItem("user_session", JSON.stringify({
+          nom: data.nom,
+          tel: data.tel,
+          id: data.id
+        }));
+        
+        // Pas besoin de repasser par l'écran connexion, le compte est créé et la session est active !
+        window.location.href = "/mes-annonces";
       } else {
         alert(data.error || "Une erreur est survenue");
       }
@@ -42,16 +48,20 @@ export default function Inscription() {
     }
   };
 
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setForm(prev => ({ ...prev, [name]: value }));
+  };
+
   return (
     <div className="bg-white min-h-screen font-sans antialiased text-zinc-900">
       <Header />
       <main className="max-w-md mx-auto pt-32 px-6 pb-20">
         
-        {/* ICONE BIENVENUE */}
         <div className="flex justify-center mb-8">
-            <div className="w-20 h-20 bg-green-50 rounded-[30px] flex items-center justify-center border border-green-100 shadow-sm animate-bounce duration-[3s]">
-                <BsStars size={32} className="text-green-600" />
-            </div>
+          <div className="w-20 h-20 bg-green-50 rounded-[30px] flex items-center justify-center border border-green-100 shadow-sm animate-bounce duration-[3s]">
+            <BsStars size={32} className="text-green-600" />
+          </div>
         </div>
 
         <div className="text-center mb-10">
@@ -59,7 +69,7 @@ export default function Inscription() {
             Rejoindre <span className="text-green-600">Diar na</span>
           </h1>
           <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.3em] mt-3 leading-relaxed">
-              Commencez à bâtir votre stock dès aujourd&apos;hui
+            Commencez à bâtir votre stock dès aujourd&apos;hui
           </p>
         </div>
 
@@ -69,11 +79,13 @@ export default function Inscription() {
             <BsPerson className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
             <input
               type="text"
+              name="nom"
               placeholder="Prénom et Nom"
               required
               disabled={loading}
               className="w-full pl-16 pr-6 py-6 bg-zinc-50 rounded-[28px] border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none disabled:opacity-50"
-              onChange={(e) => setForm({...form, nom: e.target.value})}
+              value={form.nom}
+              onChange={handleChange}
             />
           </div>
 
@@ -82,11 +94,13 @@ export default function Inscription() {
             <BsPhone className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
             <input
               type="tel"
+              name="tel"
               placeholder="Numéro de téléphone"
               required
               disabled={loading}
               className="w-full pl-16 pr-6 py-6 bg-zinc-50 rounded-[28px] border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none disabled:opacity-50"
-              onChange={(e) => setForm({...form, tel: e.target.value})}
+              value={form.tel}
+              onChange={handleChange}
             />
           </div>
 
@@ -95,11 +109,13 @@ export default function Inscription() {
             <BsLock className="absolute left-6 top-1/2 -translate-y-1/2 text-zinc-300 group-focus-within:text-green-600 transition-colors" size={20} />
             <input
               type={showPass ? "text" : "password"}
+              name="pass"
               placeholder="Créer un mot de passe"
               required
               disabled={loading}
               className="w-full pl-16 pr-16 py-6 bg-zinc-50 rounded-[28px] border-2 border-transparent focus:bg-white focus:border-green-100 shadow-sm focus:shadow-xl focus:shadow-green-50/50 text-lg font-bold transition-all outline-none disabled:opacity-50"
-              onChange={(e) => setForm({...form, pass: e.target.value})}
+              value={form.pass}
+              onChange={handleChange}
             />
             <button
               type="button"
@@ -110,7 +126,6 @@ export default function Inscription() {
             </button>
           </div>
 
-          {/* BOUTON INSCRIPTION */}
           <button 
             type="submit" 
             disabled={loading}
@@ -138,7 +153,7 @@ export default function Inscription() {
         </div>
 
         <p className="text-center mt-20 text-[8px] font-bold text-zinc-300 uppercase tracking-[0.5em] px-10 leading-relaxed">
-            Propulsé par NeoDigital — La résilience devient un empire
+          Propulsé par NeoDigital — La résilience devient un empire
         </p>
       </main>
     </div>
