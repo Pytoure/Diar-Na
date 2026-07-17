@@ -101,14 +101,14 @@ useEffect(() => {
       }
     };
 
-    const payload = JSON.stringify({
+const payload = JSON.stringify({
       titre: form.titre,
       prix: Math.round(Math.abs(Number(form.prix))),
       localisation: form.localisation,
       image,
       whatsapp: user.tel,
-      vendedor: user.nom,
-      statut: "disponible"
+      vendeur: user.nom, // CORRECTION : 'vendeur' au lieu de 'vendedor'
+      description: ""    // CORRECTION : On envoie une chaîne vide par défaut si non gérée dans le formulaire
     });
 
     xhr.send(payload);
