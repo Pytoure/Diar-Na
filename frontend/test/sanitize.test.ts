@@ -28,3 +28,17 @@ describe("filtres et sanitizeFilter (vrai Mongoose)", () => {
     expect(sanitizeFilter({ tel: { $ne: null } })).toEqual({ tel: { $eq: { $ne: null } } });
   });
 });
+
+describe("photos lues en base (vrai BSON)", async () => {
+  const { Binary } = require("bson");
+  const { toBytes } = await import("@/lib/server/bytes");
+  it("un Binary MongoDB (résultat de .lean()) donne bien ses octets", () => {
+    const bytes = toBytes(new Binary(Buffer.from([0x52, 0x49, 0x46, 0x46, 1, 2])));
+    expect(bytes && Array.from(bytes)).toEqual([0x52, 0x49, 0x46, 0x46, 1, 2]);
+  });
+  it("un Buffer reste tel quel ; rien → null", () => {
+    expect(toBytes(Buffer.from([9]))?.length).toBe(1);
+    expect(toBytes(undefined)).toBeNull();
+    expect(toBytes({})).toBeNull();
+  });
+});
