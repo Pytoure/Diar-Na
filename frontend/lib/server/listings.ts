@@ -52,6 +52,32 @@ export const canEdit = (annonce: { owner: unknown }, userId: string | null | und
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isId = (id: string) => /^[a-f\d]{24}$/i.test(id);
 
+/**
+ * sanitizeFilter est actif : tout opérateur ($in, $lt, $regex…) venant d'une requête est neutralisé.
+ * Ceux que NOUS construisons sont marqués « de confiance » un par un : Mongoose lit la marque sur
+ * l'objet opérateur lui-même, pas sur le filtre entier.
+ */
+const op = <T extends object>(o: T): T => mongoose.trusted(o) as T;
+export const idsIn = (ids: (string | mongoose.Types.ObjectId)[]) => op({ $in: ids.map((i) => new mongoose.Types.ObjectId(String(i))) });
+
+/** Filtre de la liste publique (fonction pure, testée avec le vrai sanitizeFilter de Mongoose). */
+export function buildListFilter({ q, categorie, localisation, cursor }: { q?: string; categorie?: string; localisation?: string; cursor?: string }) {
+  const filter: Record<string, unknown> = { statut: op({ $in: ["disponible", "reserve"] }) };
+  if (categorie) filter.categorie = categorie;
+  if (localisation) filter.localisation = localisation;
+  if (q) {
+    // Tous les mots doivent apparaître (titre ou description), sans tenir compte des accents.
+    const words = searchable(q).split(/\s+/).filter(Boolean).slice(0, 6);
+    if (words.length) filter.$and = words.map((w) => ({ search: op({ $regex: escapeRegex(w) }) }));
+  }
+  if (cursor) {
+    const [ms, id] = cursor.split("_");
+    const at = new Date(Number(ms));
+    filter.$or = [{ createdAt: op({ $lt: at }) }, { createdAt: at, _id: op({ $lt: new mongoose.Types.ObjectId(id) }) }];
+  }
+  return filter;
+}
+
 // ---------------- Lecture ----------------
 
 export async function listListings({
@@ -62,21 +88,7 @@ export async function listListings({
   limit = PAGE_SIZE,
 }: { q?: string; categorie?: string; localisation?: string; cursor?: string; limit?: number }) {
   await db();
-  const filter: Record<string, unknown> = { statut: { $in: ["disponible", "reserve"] } };
-  if (categorie) filter.categorie = categorie;
-  if (localisation) filter.localisation = localisation;
-  if (q) {
-    // Tous les mots doivent apparaître (titre ou description), sans tenir compte des accents.
-    const words = searchable(q).split(/\s+/).filter(Boolean).slice(0, 6);
-    if (words.length) filter.$and = words.map((w) => ({ search: { $regex: escapeRegex(w) } }));
-  }
-  if (cursor) {
-    const [ms, id] = cursor.split("_");
-    const at = new Date(Number(ms));
-    filter.$or = [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: new mongoose.Types.ObjectId(id) } }];
-  }
-  // sanitizeFilter est actif : les opérateurs ci-dessus sont construits par nous, on les marque comme sûrs.
-  const docs = await Annonce.find(mongoose.trusted(filter))
+  const docs = await Annonce.find(buildListFilter({ q, categorie, localisation, cursor }))
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit + 1)
     .select(CARD_FIELDS)
@@ -94,7 +106,7 @@ export async function listByIds(ids: string[]) {
   const valid = [...new Set(ids.filter(isId))].slice(0, 60);
   if (!valid.length) return [];
   await db();
-  const docs = await Annonce.find(mongoose.trusted({ _id: { $in: valid } })).select(CARD_FIELDS).lean();
+  const docs = await Annonce.find({ _id: idsIn(valid) }).select(CARD_FIELDS).lean();
   const byId = new Map(docs.map((d) => [String(d._id), d]));
   return valid.map((id) => byId.get(id)).filter(Boolean).map((d) => toCard(d!));
 }
@@ -151,10 +163,10 @@ export async function createListing(user: SessionUser, input: ListingInput, file
       whatsapp: user.tel, // toujours le numéro du compte : impossible de publier au nom d'un autre
       statut: "disponible",
     });
-    await AnnonceImage.updateMany(mongoose.trusted({ _id: { $in: imageIds } }), { annonce: annonce._id });
+    await AnnonceImage.updateMany({ _id: idsIn(imageIds) }, { annonce: annonce._id });
     return String(annonce._id);
   } catch (err) {
-    await AnnonceImage.deleteMany(mongoose.trusted({ _id: { $in: imageIds } }));
+    await AnnonceImage.deleteMany({ _id: idsIn(imageIds) });
     throw err;
   }
 }
@@ -190,12 +202,12 @@ export async function updateListing(
     if (total < 1) throw new ApiError(400, "Garde au moins une photo");
     if (total > MAX_PHOTOS) throw new ApiError(400, `${MAX_PHOTOS} photos maximum`);
     const added = photos.added.length ? await storePhotos(photos.added, user.id) : [];
-    await AnnonceImage.updateMany(mongoose.trusted({ _id: { $in: added } }), { annonce: annonce._id });
+    await AnnonceImage.updateMany({ _id: idsIn(added) }, { annonce: annonce._id });
     removed = annonce.images.filter((i) => !keep.includes(String(i)));
     annonce.images = [...keep.map((k) => new mongoose.Types.ObjectId(k)), ...added];
   }
   await annonce.save();
-  if (removed.length) await AnnonceImage.deleteMany(mongoose.trusted({ _id: { $in: removed } }));
+  if (removed.length) await AnnonceImage.deleteMany({ _id: idsIn(removed) });
   return String(annonce._id);
 }
 
