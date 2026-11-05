@@ -1,4 +1,4 @@
-# Déploiement Render (Blueprint). Seule MONGODB_URI est à renseigner à la main.
+# Déploiement Render (Blueprint). MONGODB_URI et ADMIN_PASSWORD sont à renseigner à la main.
 services:
   - type: web
     name: diar-na
@@ -19,5 +19,9 @@ services:
         generateValue: true # facultatif (sinon dérivé de MONGODB_URI) ; généré par Render
       - key: NEXT_PUBLIC_SITE_URL
         value: https://diar-na.onrender.com
+      - key: ADMIN_EMAIL
+        value: tourebirame07@gmail.com
+      - key: ADMIN_PASSWORD
+        sync: false # mot de passe de l'espace admin (12 caractères min.), à saisir dans Render
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"

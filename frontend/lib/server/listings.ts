@@ -6,6 +6,7 @@ import type { SessionUser } from "./auth";
 import { db } from "./db";
 import { ApiError } from "./http";
 import { processPhoto } from "./images";
+import { rateLimit } from "./rateLimit";
 import { Annonce, AnnonceImage, searchable, type AnnonceDoc } from "./models";
 
 export type ListingCard = {
@@ -26,7 +27,9 @@ export type ListingDetail = ListingCard & {
   images: string[];
   vendeurNom: string;
   isOwner: boolean;
-  /** Numéro du vendeur : uniquement pour les personnes connectées (anti-aspiration des numéros). */
+  /** Masquée par la modération (visible seulement de son vendeur). */
+  hidden: boolean;
+  /** Numéro du vendeur : uniquement pour les étudiants vérifiés (anti-aspiration des numéros). */
   whatsapp: string | null;
 };
 
@@ -53,16 +56,15 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isId = (id: string) => /^[a-f\d]{24}$/i.test(id);
 
 /**
- * sanitizeFilter est actif : tout opérateur ($in, $lt, $regex…) venant d'une requête est neutralisé.
- * Ceux que NOUS construisons sont marqués « de confiance » un par un : Mongoose lit la marque sur
- * l'objet opérateur lui-même, pas sur le filtre entier.
+ * Opérateurs construits par l'application, marqués « de confiance » : ils restent valides même si
+ * sanitizeFilter de Mongoose est un jour activé (la marque se lit sur l'objet opérateur lui-même).
  */
 const op = <T extends object>(o: T): T => mongoose.trusted(o) as T;
 export const idsIn = (ids: (string | mongoose.Types.ObjectId)[]) => op({ $in: ids.map((i) => new mongoose.Types.ObjectId(String(i))) });
 
 /** Filtre de la liste publique (fonction pure, testée avec le vrai sanitizeFilter de Mongoose). */
 export function buildListFilter({ q, categorie, localisation, cursor }: { q?: string; categorie?: string; localisation?: string; cursor?: string }) {
-  const filter: Record<string, unknown> = { statut: op({ $in: ["disponible", "reserve"] }) };
+  const filter: Record<string, unknown> = { statut: op({ $in: ["disponible", "reserve"] }), hidden: op({ $ne: true }) };
   if (categorie) filter.categorie = categorie;
   if (localisation) filter.localisation = localisation;
   if (q) {
@@ -106,7 +108,7 @@ export async function listByIds(ids: string[]) {
   const valid = [...new Set(ids.filter(isId))].slice(0, 60);
   if (!valid.length) return [];
   await db();
-  const docs = await Annonce.find({ _id: idsIn(valid) }).select(CARD_FIELDS).lean();
+  const docs = await Annonce.find({ _id: idsIn(valid), hidden: op({ $ne: true }) }).select(CARD_FIELDS).lean();
   const byId = new Map(docs.map((d) => [String(d._id), d]));
   return valid.map((id) => byId.get(id)).filter(Boolean).map((d) => toCard(d!));
 }
@@ -123,14 +125,32 @@ export async function getListing(id: string, viewer: SessionUser | null): Promis
   const a = await Annonce.findById(id).lean();
   if (!a) return null;
   const isOwner = canEdit(a, viewer?.id);
+  if (a.hidden && !isOwner) return null;
   return {
     ...toCard(a),
     description: a.description ?? "",
     images: (a.images ?? []).map(String),
     vendeurNom: a.vendeurNom,
     isOwner,
-    whatsapp: viewer ? a.whatsapp : null,
+    hidden: Boolean(a.hidden),
+    whatsapp: viewer?.verified ? a.whatsapp : null,
   };
+}
+
+// ---------------- Statistiques d'audience ----------------
+
+/** Une vue par visiteur et par annonce toutes les 6 h (le vendeur et les robots ne comptent pas). */
+export async function recordView(id: string, visitorKey: string) {
+  if (!isId(id) || !rateLimit(`view:${id}:${visitorKey}`, 1, 6 * 60 * 60 * 1000).ok) return;
+  await db();
+  await Annonce.updateOne({ _id: id }, { $inc: { views: 1 } });
+}
+
+/** Clic sur « Contacter » : un par étudiant et par annonce et par jour. */
+export async function recordContact(id: string, user: SessionUser) {
+  if (!isId(id) || !rateLimit(`contact:${id}:${user.id}`, 1, 24 * 60 * 60 * 1000).ok) return;
+  await db();
+  await Annonce.updateOne({ _id: id, owner: op({ $ne: new mongoose.Types.ObjectId(user.id) }) }, { $inc: { contacts: 1 } });
 }
 
 export async function getImage(id: string, size: "full" | "thumb") {

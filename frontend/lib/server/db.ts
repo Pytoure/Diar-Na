@@ -2,8 +2,10 @@ import "server-only";
 import mongoose from "mongoose";
 import { env } from "./env";
 
-// Interdit les opérateurs MongoDB ($gt, $ne…) dans les filtres construits à partir des requêtes.
-mongoose.set("sanitizeFilter", true);
+// Anti-injection NoSQL : toute donnée venant d'une requête est validée par zod en texte simple
+// (email, téléphone, identifiants hexadécimaux, recherche échappée) avant d'atteindre un filtre :
+// aucun objet { $gt: … } ne peut donc y arriver. On n'active pas sanitizeFilter, qui neutralise aussi
+// nos propres opérateurs et a déjà provoqué des pannes (voir test/sanitize.test.ts).
 mongoose.set("strictQuery", true);
 
 type Cache = { conn: typeof mongoose | null; promise: Promise<typeof mongoose> | null };

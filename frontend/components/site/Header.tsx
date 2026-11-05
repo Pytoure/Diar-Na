@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Heart, Plus, UserRound } from "lucide-react";
+import { Heart, Plus, ShieldCheck, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SessionUser } from "@/lib/server/auth";
 import SearchBox from "./SearchBox";
@@ -27,6 +27,11 @@ export default function Header({ user }: { user: SessionUser | null }) {
           {user && (
             <Button asChild variant="ghost" size="sm" className="hidden md:inline-flex">
               <Link href="/mes-annonces">Mes annonces</Link>
+            </Button>
+          )}
+          {user?.role === "admin" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin" aria-label="Administration"><ShieldCheck /> <span className="hidden sm:inline">Admin</span></Link>
             </Button>
           )}
           <Button asChild size="sm" className="hidden md:inline-flex">

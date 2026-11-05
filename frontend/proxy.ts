@@ -28,9 +28,15 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
   if (logged && AUTH_PAGES.includes(pathname)) return NextResponse.redirect(new URL("/", req.url));
+  // Espace admin : session obligatoire (le rôle admin est vérifié côté serveur à chaque page).
+  if (!logged && pathname.startsWith("/admin") && pathname !== "/admin/connexion") {
+    const url = new URL("/admin/connexion", req.url);
+    url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/ajouter-annonce", "/modifier-annonce/:path*", "/mes-annonces", "/mon-compte", "/connexion", "/inscription"],
+  matcher: ["/ajouter-annonce", "/modifier-annonce/:path*", "/mes-annonces", "/mon-compte", "/connexion", "/inscription", "/admin", "/admin/:path*"],
 };

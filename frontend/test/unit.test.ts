@@ -4,7 +4,7 @@ import { formatPrice } from "@/lib/constants";
 import { formatPhone, normalizePhone } from "@/lib/phone";
 import { safeNext } from "@/lib/redirect";
 import { timeAgo } from "@/lib/time";
-import { listingPatchSchema, listingSchema, listQuerySchema, loginSchema, registerSchema } from "@/lib/validation";
+import { listingPatchSchema, listingSchema, listQuerySchema, loginSchema, registerSchema, senegalLocalDigits, univEmailSchema } from "@/lib/validation";
 import { rateLimit, resetRateLimits } from "@/lib/server/rateLimit";
 import { signSession, verifySession } from "@/lib/server/session";
 import { ApiError, assertSameOrigin, handler, readJson } from "@/lib/server/http";
@@ -28,13 +28,16 @@ describe("téléphone", () => {
 
 describe("validation", () => {
   it("inscription : mot de passe robuste exigé", () => {
-    expect(registerSchema.safeParse({ nom: "Awa", tel: "771234567", password: "abc" }).success).toBe(false);
-    expect(registerSchema.safeParse({ nom: "Awa", tel: "771234567", password: "motdepasse" }).success).toBe(false);
-    const ok = registerSchema.parse({ nom: "  Awa   Diop ", tel: "77 123 45 67", password: "campus2026" });
-    expect(ok).toEqual({ nom: "Awa Diop", tel: "221771234567", password: "campus2026" });
+    const base = { nom: "Awa", email: "awa.diop@univ-thies.sn", tel: "771234567" };
+    expect(registerSchema.safeParse({ ...base, password: "abc" }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...base, password: "motdepasse" }).success).toBe(false);
+    const ok = registerSchema.parse({ ...base, nom: "  Awa   Diop ", tel: "77 123 45 67", password: "campus2026" });
+    expect(ok).toEqual({ nom: "Awa Diop", email: "awa.diop@univ-thies.sn", tel: "221771234567", password: "campus2026" });
   });
-  it("connexion : un objet à la place du numéro est refusé (pas d'injection NoSQL)", () => {
-    expect(loginSchema.safeParse({ tel: { $gt: "" }, password: "x" }).success).toBe(false);
+  it("connexion : un objet à la place de l'identifiant est refusé (pas d'injection NoSQL)", () => {
+    expect(loginSchema.safeParse({ identifiant: { $gt: "" }, password: "x" }).success).toBe(false);
+    expect(loginSchema.parse({ identifiant: " Awa.Diop@UNIV-THIES.SN ", password: "x" }).identifiant).toEqual({ email: "awa.diop@univ-thies.sn" });
+    expect(loginSchema.parse({ identifiant: "77 123 45 67", password: "x" }).identifiant).toEqual({ tel: "221771234567" });
   });
   it("annonce : champs bornés et listes fermées", () => {
     const base = { titre: "Calculatrice Casio", prix: "5000", categorie: "livres", etat: "bon", localisation: "vdn" };
@@ -51,6 +54,27 @@ describe("validation", () => {
   });
   it("paramètres de liste invalides ignorés", () => {
     expect(listQuerySchema.parse({ categorie: "nope", cursor: "{$gt}", limit: "9999", q: "  livre " })).toEqual({ q: "livre" });
+  });
+});
+
+describe("Université Iba Der Thiam", () => {
+  it("seul le format exact @univ-thies.sn est accepté", () => {
+    for (const ok of ["awa.diop@univ-thies.sn", "AWA.DIOP@Univ-Thies.SN", "a.b-c_1@univ-thies.sn", "moussa+l1@univ-thies.sn"]) {
+      expect(univEmailSchema.safeParse(ok).success, ok).toBe(true);
+    }
+    for (const bad of [
+      "awa@gmail.com", "awa@univ-thies.com", "awa@etu.univ-thies.sn", "awa@univ-thies.sn.evil.com", "awa@evil-univ-thies.sn",
+      "awa@univthies.sn", "@univ-thies.sn", "a..b@univ-thies.sn", ".awa@univ-thies.sn", "awa univ-thies.sn", "awa@univ-thies.sn ", "",
+    ]) {
+      expect(univEmailSchema.safeParse(bad.trimEnd() === bad ? bad : `${bad}x`).success, bad).toBe(false);
+    }
+  });
+  it("+221 pré-rempli : l'indicatif saisi en double est retiré, sinon 9 chiffres sénégalais", () => {
+    expect(senegalLocalDigits("77 123 45 67")).toBe("771234567");
+    expect(senegalLocalDigits("+221 77 123 45 67")).toBe("771234567");
+    expect(senegalLocalDigits("00221771234567")).toBe("771234567");
+    expect(senegalLocalDigits("221771234567")).toBe("771234567");
+    for (const bad of ["+33 6 12 34 56 78", "12345", "791234567", "2217712345", { $ne: 1 }]) expect(senegalLocalDigits(bad)).toBeNull();
   });
 });
 

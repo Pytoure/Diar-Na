@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/server/auth";
+import { requireVerified } from "@/lib/server/auth";
 import { ApiError, assertSameOrigin, handler, json } from "@/lib/server/http";
 import { createListing, listByIds, listListings } from "@/lib/server/listings";
 import { rateLimit } from "@/lib/server/rateLimit";
@@ -17,7 +17,7 @@ export const GET = handler(async (req: Request) => {
 // Publication : formulaire multipart (champs + 1 à 4 photos).
 export const POST = handler(async (req: Request) => {
   assertSameOrigin(req);
-  const user = await requireUser();
+  const user = await requireVerified(); // email @univ-thies.sn vérifié
   const limit = rateLimit(`publish:${user.id}`, 20, 24 * 60 * 60 * 1000);
   if (!limit.ok) throw new ApiError(429, "Tu as publié beaucoup d'annonces aujourd'hui, réessaie demain.");
 
