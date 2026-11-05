@@ -1,126 +1,120 @@
-"use client";
-import React, { useState, useEffect, use } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { BsWhatsapp, BsArrowLeft, BsShieldCheck, BsFingerprint } from "react-icons/bs";
-import { IoLocationOutline } from "react-icons/io5";
-import Header from "@/components/Header";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { ChevronLeft, Clock, MapPin, MessageCircle, ShieldCheck, Tag } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import FavoriteButton from "@/components/listing/FavoriteButton";
+import Gallery from "@/components/listing/Gallery";
+import OwnerActions from "@/components/listing/OwnerActions";
+import ShareButton from "@/components/listing/ShareButton";
+import { campusLabel, categoryLabel, conditionLabel, formatPrice } from "@/lib/constants";
+import { formatPhone } from "@/lib/phone";
+import { currentUser } from "@/lib/server/auth";
+import { getListing } from "@/lib/server/listings";
+import { timeAgo } from "@/lib/time";
 
-// 1. DÉFINITION DE L'INTERFACE POUR LE PRODUIT
-interface Annonce {
-  _id: string;
-  titre: string;
-  prix: number | string;
-  image: string;
-  ville: string;
-  description?: string;
-  whatsapp: string;
-  statut: string;
+export const dynamic = "force-dynamic";
+
+type Props = { params: Promise<{ id: string }> };
+
+// Une seule lecture par requête, partagée entre les métadonnées et la page.
+const load = cache(async (id: string) => getListing(id, await currentUser()));
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const listing = await load((await params).id);
+  if (!listing) return { title: "Annonce introuvable" };
+  const description = `${formatPrice(listing.prix)} · ${conditionLabel(listing.etat)} · ${campusLabel(listing.localisation)}. ${listing.description.slice(0, 120)}`;
+  return {
+    title: listing.titre,
+    description,
+    // Aperçu WhatsApp / Instagram avec la vraie photo de l'annonce.
+    openGraph: { title: `${listing.titre} · ${formatPrice(listing.prix)}`, description, images: [{ url: `/api/images/${listing.cover}`, alt: listing.titre }] },
+    twitter: { card: "summary_large_image", images: [`/api/images/${listing.cover}`] },
+  };
 }
 
-// 2. TYPAGE DES PROPS DE LA PAGE (Crucial pour Next.js 16)
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default function ProduitDetail({ params }: PageProps) {
-  // NEXT.JS 16 : On unwrappe les params de manière asynchrone avec use()
-  const resolvedParams = use(params);
-  const id = resolvedParams.id;
-
-  const [produit, setProduit] = useState<Annonce | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-
-  useEffect(() => {
-    const fetchProduit = async () => {
-      try {
-        const res = await fetch(`/api/annonces?t=${Date.now()}`, {
-          cache: 'no-store'
-        });
-        const data: Annonce[] = await res.json();
-        
-        // Recherche sur l'identifiant MongoDB
-        const item = data.find((a: Annonce) => a._id === id);
-        setProduit(item || null);
-      } catch (err) {
-        console.error("Erreur Diar Na Sync:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) fetchProduit();
-  }, [id]);
-
-  if (loading) return (
-    <div className="h-screen flex flex-col items-center justify-center bg-white">
-      <div className="w-12 h-12 border-[3px] border-zinc-100 border-t-green-600 rounded-full animate-spin" />
-      <span className="mt-4 text-[10px] font-black uppercase tracking-[0.3em] text-zinc-300">Synchronisation...</span>
-    </div>
-  );
-
-  if (!produit) return (
-    <div className="h-screen flex flex-col items-center justify-center gap-6 bg-zinc-50 px-4">
-      <p className="font-black uppercase italic text-zinc-300 text-5xl tracking-tighter opacity-50">Introuvable</p>
-      <Link href="/" className="bg-zinc-900 text-white px-10 py-5 rounded-3xl font-black uppercase text-[10px] tracking-[0.2em] italic">
-        Retourner au marché
-      </Link>
-    </div>
-  );
-
-  const messageWhatsApp = encodeURIComponent(
-    `Bonjour, le produit "${produit.titre}" est disponible (${Number(produit.prix).toLocaleString()} CFA).`
-  );
+export default async function ProduitPage({ params }: Props) {
+  const { id } = await params;
+  const listing = await load(id);
+  if (!listing) notFound();
+  const sold = listing.statut === "vendu";
+  const message = encodeURIComponent(`Salut ${listing.vendeurNom.split(" ")[0]} ! Je suis intéressé·e par ton annonce « ${listing.titre} » (${formatPrice(listing.prix)}) sur Diar na. Elle est toujours disponible ?`);
 
   return (
-    <div className="bg-white min-h-screen font-sans antialiased text-zinc-900">
-      <Header />
-      <main className="max-w-6xl mx-auto pt-28 pb-20 px-4 md:px-8">
-        <Link href="/" className="group inline-flex items-center gap-3 text-zinc-400 hover:text-green-600 mb-12 transition-all font-black text-[10px] uppercase tracking-[0.2em]">
-          <div className="w-10 h-10 rounded-2xl border border-zinc-100 flex items-center justify-center group-hover:border-green-100 group-hover:bg-green-50 transition-all shadow-sm">
-            <BsArrowLeft size={16} strokeWidth={1} className="group-hover:-translate-x-1 transition-transform" />
-          </div>
-          Stock Principal
-        </Link>
+    <div className="mx-auto max-w-5xl">
+      <Link href="/" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" /> Annonces
+      </Link>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-16">
-          <div className="lg:col-span-7">
-            <div className="relative aspect-square rounded-[50px] overflow-hidden bg-zinc-50 border border-zinc-100 shadow-2xl shadow-zinc-200/30 group">
-              <img src={produit.image} alt={produit.titre} className="w-full h-full object-cover" />
-              <div className="absolute top-8 left-8">
-                <div className="bg-white/90 backdrop-blur-xl px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-xl border border-white/50 flex items-center gap-2">
-                   <BsFingerprint className="text-green-600" size={16} />
-                   ID #{id.slice(-5).toUpperCase()}
-                </div>
-              </div>
+      <div className="grid gap-6 md:grid-cols-[1.25fr_1fr] md:gap-10">
+        <Gallery images={listing.images} alt={listing.titre} sold={sold} />
+
+        <div className="space-y-6">
+          <div>
+            <div className="flex flex-wrap gap-1.5">
+              {listing.statut !== "disponible" && (
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${sold ? "bg-foreground text-background" : "bg-amber-400 text-amber-950"}`}>{sold ? "Vendu" : "Réservé"}</span>
+              )}
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{categoryLabel(listing.categorie)}</span>
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{conditionLabel(listing.etat)}</span>
+            </div>
+            <h1 className="mt-3 text-2xl font-bold tracking-tight md:text-3xl">{listing.titre}</h1>
+            <p className="tabular mt-2 text-3xl font-bold text-primary">{formatPrice(listing.prix)}</p>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1"><MapPin className="size-4" /> {campusLabel(listing.localisation)}</span>
+              <span className="flex items-center gap-1"><Clock className="size-4" /> {timeAgo(listing.createdAt)}</span>
+              <span className="flex items-center gap-1"><Tag className="size-4" /> Vendu par {listing.vendeurNom}</span>
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col pt-2">
-            <div className="flex items-center gap-2 text-green-600 font-black text-[10px] uppercase tracking-[0.4em] mb-6">
-              <IoLocationOutline size={20} />
-              <span>Sénégal • {produit.ville}</span>
+          {listing.isOwner ? (
+            <div className="space-y-2 rounded-2xl border border-border p-4">
+              <p className="text-sm font-medium">C&apos;est ton annonce</p>
+              <OwnerActions id={listing.id} statut={listing.statut} />
             </div>
-            <h1 className="text-5xl md:text-7xl font-black text-zinc-900 mb-8 leading-[0.8] uppercase italic tracking-tighter">
-              {produit.titre}
-            </h1>
-            <div className="mb-12">
-              <div className="inline-flex flex-col bg-zinc-50 px-8 py-6 rounded-[35px] border border-zinc-100">
-                <span className="text-5xl font-black text-zinc-900 italic tracking-tighter">
-                  {Number(produit.prix).toLocaleString()} 
-                </span>
-                <span className="text-[10px] text-green-600 font-black uppercase tracking-[0.4em] mt-3 ml-1">Francs CFA</span>
-              </div>
+          ) : sold ? (
+            <p className="rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">Cet article a déjà trouvé preneur.</p>
+          ) : listing.whatsapp ? (
+            <Button asChild size="lg" className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]">
+              <a href={`https://wa.me/${listing.whatsapp}?text=${message}`} target="_blank" rel="noopener noreferrer">
+                <MessageCircle /> Contacter sur WhatsApp
+              </a>
+            </Button>
+          ) : (
+            <div className="rounded-2xl border border-border p-4">
+              <p className="text-sm text-muted-foreground">Connecte-toi pour contacter le vendeur. Les numéros ne sont visibles que par les membres, pour protéger les étudiants.</p>
+              <Button asChild size="lg" className="mt-3 w-full">
+                <Link href={`/connexion?next=/produit/${listing.id}`}>Se connecter pour contacter</Link>
+              </Button>
             </div>
-            <a
-              href={`https://wa.me/${produit.whatsapp}?text=${messageWhatsApp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-4 bg-green-600 text-white py-8 rounded-[35px] font-black text-xs uppercase tracking-[0.3em] shadow-2xl hover:bg-zinc-900 transition-all italic"
-            >
-              Négocier sur WhatsApp
-            </a>
+          )}
+
+          <div className="flex gap-2">
+            <FavoriteButton id={listing.id} withLabel className="flex-1" />
+            <ShareButton title={listing.titre} />
           </div>
+
+          {listing.description && (
+            <section>
+              <h2 className="text-sm font-semibold">Description</h2>
+              <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-foreground/90">{listing.description}</p>
+            </section>
+          )}
+
+          {!listing.isOwner && listing.whatsapp && !sold && (
+            <p className="text-xs text-muted-foreground">Numéro du vendeur : {formatPhone(listing.whatsapp)}</p>
+          )}
+
+          <aside className="flex gap-3 rounded-2xl bg-primary/5 p-4 text-sm">
+            <ShieldCheck className="size-5 shrink-0 text-primary" />
+            <div>
+              <p className="font-medium">Achète en toute sécurité</p>
+              <p className="mt-1 text-muted-foreground">Rencontre-toi dans un lieu fréquenté du campus, vérifie l&apos;article avant de payer et ne paie jamais à l&apos;avance. <Link href="/aide" className="font-medium text-foreground underline underline-offset-2">Nos conseils</Link></p>
+            </div>
+          </aside>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

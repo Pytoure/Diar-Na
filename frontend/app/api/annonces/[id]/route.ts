@@ -1,64 +1,54 @@
-import dbConnect from "@/lib/mongodb";
-import Annonce from "@/models/Annonce";
-import { NextResponse } from "next/server";
+import { currentUser, requireUser } from "@/lib/server/auth";
+import { ApiError, assertSameOrigin, handler, json, readJson } from "@/lib/server/http";
+import { deleteListing, getListing, updateListing } from "@/lib/server/listings";
+import { listingPatchSchema } from "@/lib/validation";
 
-// Définition propre du type du contexte dynamique pour Next.js 15+
-interface RouteContext {
-  params: Promise<{ id: string }>;
-}
+type Ctx = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, context: RouteContext) {
-  try {
-    await dbConnect();
-    
-    // Résolution correcte de la promesse de paramètres
-    const { id } = await context.params; 
-    const body = await request.json();
+export const GET = handler(async (_req: Request, { params }: Ctx) => {
+  const { id } = await params;
+  const listing = await getListing(id, await currentUser());
+  if (!listing) throw new ApiError(404, "Annonce introuvable");
+  return json({ listing });
+});
 
-    console.log(`Tentative PATCH sur ID: ${id}`, body);
+// Modification : JSON (champs, statut) ou multipart (champs + photos conservées/ajoutées).
+export const PATCH = handler(async (req: Request, { params }: Ctx) => {
+  assertSameOrigin(req);
+  const user = await requireUser();
+  const { id } = await params;
+  const type = req.headers.get("content-type") || "";
 
-    // Conversion automatique ville -> localisation si nécessaire
-    if (body.ville && !body.localisation) {
-      body.localisation = body.ville;
-      delete body.ville;
+  if (type.includes("multipart/form-data")) {
+    const form = await req.formData();
+    const field = (k: string) => (form.has(k) ? form.get(k) : undefined);
+    const patch = listingPatchSchema.parse({
+      titre: field("titre"),
+      prix: field("prix"),
+      categorie: field("categorie"),
+      etat: field("etat"),
+      localisation: field("localisation"),
+      description: field("description"),
+    });
+    let keep: string[] = [];
+    try {
+      const parsed = JSON.parse(String(form.get("keep") ?? "[]"));
+      keep = Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      throw new ApiError(400, "Photos invalides");
     }
-
-    const annonceModifiee = await Annonce.findOneAndUpdate(
-      { _id: id },
-      { $set: body },
-      { 
-        returnDocument: 'after', 
-        runValidators: true 
-      }
-    ).lean();
-
-    if (!annonceModifiee) {
-      return NextResponse.json({ error: "Annonce introuvable" }, { status: 404 });
-    }
-
-    // Le typage sécurisé sur l'objet lean nécessite une assertion ou une vérification générique
-    console.log(`Succès : Annonce ${id} modifiée`);
-    
-    return NextResponse.json(annonceModifiee, { status: 200 });
-  } catch (error) {
-    console.error("ERREUR PATCH:", error);
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
+    const added = form.getAll("photos").filter((f): f is File => f instanceof File);
+    await updateListing(id, user, patch, { keep, added });
+  } else {
+    await updateListing(id, user, listingPatchSchema.parse(await readJson(req)));
   }
-}
+  return json({ listing: await getListing(id, user) });
+});
 
-export async function DELETE(request: Request, context: RouteContext) {
-  try {
-    await dbConnect();
-    const { id } = await context.params; 
-    
-    const annonceSupprimee = await Annonce.findByIdAndDelete(id);
-    if (!annonceSupprimee) {
-      return NextResponse.json({ error: "Inexistante" }, { status: 404 });
-    }
-    
-    return NextResponse.json({ message: "Supprimée" }, { status: 200 });
-  } catch (error) {
-    console.error("ERREUR DELETE:", error);
-    return NextResponse.json({ error: "Erreur" }, { status: 500 });
-  }
-}
+export const DELETE = handler(async (req: Request, { params }: Ctx) => {
+  assertSameOrigin(req);
+  const user = await requireUser();
+  const { id } = await params;
+  await deleteListing(id, user);
+  return json({ ok: true });
+});
