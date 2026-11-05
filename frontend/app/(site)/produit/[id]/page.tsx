@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
-import { ChevronLeft, Clock, MapPin, MessageCircle, ShieldCheck, Tag } from "lucide-react";
+import { ChevronLeft, Clock, EyeOff, MapPin, ShieldCheck, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ContactButton from "@/components/listing/ContactButton";
 import FavoriteButton from "@/components/listing/FavoriteButton";
 import Gallery from "@/components/listing/Gallery";
 import OwnerActions from "@/components/listing/OwnerActions";
+import ReportButton from "@/components/listing/ReportButton";
 import ShareButton from "@/components/listing/ShareButton";
 import { campusLabel, categoryLabel, conditionLabel, formatPrice } from "@/lib/constants";
 import { formatPhone } from "@/lib/phone";
 import { currentUser } from "@/lib/server/auth";
-import { getListing } from "@/lib/server/listings";
+import { getListing, recordView } from "@/lib/server/listings";
 import { timeAgo } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +23,9 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
 
 // Une seule lecture par requête, partagée entre les métadonnées et la page.
-const load = cache(async (id: string) => getListing(id, await currentUser()));
+const viewer = cache(currentUser);
+const load = cache(async (id: string) => getListing(id, await viewer()));
+const BOT = /bot|crawl|spider|preview|whatsapp|facebookexternalhit|slurp/i;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const listing = await load((await params).id);
@@ -38,6 +44,13 @@ export default async function ProduitPage({ params }: Props) {
   const { id } = await params;
   const listing = await load(id);
   if (!listing) notFound();
+  const user = await viewer();
+  const h = await headers();
+  // Vue comptée après l'envoi de la page (aucun ralentissement), hors vendeur et robots.
+  if (!listing.isOwner && !BOT.test(h.get("user-agent") ?? "")) {
+    const key = user?.id ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
+    after(() => recordView(listing.id, key).catch(() => {}));
+  }
   const sold = listing.statut === "vendu";
   const message = encodeURIComponent(`Salut ${listing.vendeurNom.split(" ")[0]} ! Je suis intéressé·e par ton annonce « ${listing.titre} » (${formatPrice(listing.prix)}) sur Diar na. Elle est toujours disponible ?`);
 
@@ -68,6 +81,11 @@ export default async function ProduitPage({ params }: Props) {
             </div>
           </div>
 
+          {listing.hidden && (
+            <p className="flex gap-2 rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
+              <EyeOff className="size-4 shrink-0" /> Cette annonce est masquée par la modération : elle n&apos;est plus visible des autres étudiants. Contacte l&apos;équipe si c&apos;est une erreur.
+            </p>
+          )}
           {listing.isOwner ? (
             <div className="space-y-2 rounded-2xl border border-border p-4">
               <p className="text-sm font-medium">C&apos;est ton annonce</p>
@@ -76,14 +94,17 @@ export default async function ProduitPage({ params }: Props) {
           ) : sold ? (
             <p className="rounded-2xl bg-secondary p-4 text-sm text-muted-foreground">Cet article a déjà trouvé preneur.</p>
           ) : listing.whatsapp ? (
-            <Button asChild size="lg" className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]">
-              <a href={`https://wa.me/${listing.whatsapp}?text=${message}`} target="_blank" rel="noopener noreferrer">
-                <MessageCircle /> Contacter sur WhatsApp
-              </a>
-            </Button>
+            <ContactButton id={listing.id} href={`https://wa.me/${listing.whatsapp}?text=${message}`} />
+          ) : user ? (
+            <div className="rounded-2xl border border-border p-4">
+              <p className="text-sm text-muted-foreground">Ajoute ton email universitaire pour contacter les vendeurs : Diar na est réservé aux étudiants de l&apos;UIDT.</p>
+              <Button asChild size="lg" className="mt-3 w-full">
+                <Link href={`/verifier-email?next=/produit/${listing.id}`}>Ajouter mon email @univ-thies.sn</Link>
+              </Button>
+            </div>
           ) : (
             <div className="rounded-2xl border border-border p-4">
-              <p className="text-sm text-muted-foreground">Connecte-toi pour contacter le vendeur. Les numéros ne sont visibles que par les membres, pour protéger les étudiants.</p>
+              <p className="text-sm text-muted-foreground">Connecte-toi pour contacter le vendeur. Les numéros ne sont visibles que par les étudiants de l&apos;UIDT inscrits, pour les protéger.</p>
               <Button asChild size="lg" className="mt-3 w-full">
                 <Link href={`/connexion?next=/produit/${listing.id}`}>Se connecter pour contacter</Link>
               </Button>
@@ -105,6 +126,8 @@ export default async function ProduitPage({ params }: Props) {
           {!listing.isOwner && listing.whatsapp && !sold && (
             <p className="text-xs text-muted-foreground">Numéro du vendeur : {formatPhone(listing.whatsapp)}</p>
           )}
+
+          {user?.verified && !listing.isOwner && <ReportButton id={listing.id} />}
 
           <aside className="flex gap-3 rounded-2xl bg-primary/5 p-4 text-sm">
             <ShieldCheck className="size-5 shrink-0 text-primary" />

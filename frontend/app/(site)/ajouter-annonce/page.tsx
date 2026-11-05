@@ -6,7 +6,9 @@ import { currentUser } from "@/lib/server/auth";
 export const metadata: Metadata = { title: "Vendre un article" };
 
 export default async function AjouterAnnonce() {
-  if (!(await currentUser())) redirect("/connexion?next=/ajouter-annonce");
+  const user = await currentUser();
+  if (!user) redirect("/connexion?next=/ajouter-annonce");
+  if (!user.verified) redirect("/verifier-email?next=/ajouter-annonce");
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="text-2xl font-bold tracking-tight">Vendre un article</h1>
