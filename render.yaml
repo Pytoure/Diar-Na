@@ -1,0 +1,23 @@
+# Déploiement Render (Blueprint). Seule MONGODB_URI est à renseigner à la main.
+services:
+  - type: web
+    name: diar-na
+    runtime: node
+    rootDir: frontend
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false # à coller depuis MongoDB Atlas
+      - key: AUTH_SECRET
+        generateValue: true # facultatif (sinon dérivé de MONGODB_URI) ; généré par Render
+      - key: NEXT_PUBLIC_SITE_URL
+        value: https://diar-na.onrender.com
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"

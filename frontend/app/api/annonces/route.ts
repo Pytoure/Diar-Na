@@ -1,63 +1,40 @@
-import dbConnect from "@/lib/mongodb";
-import Annonce from "@/models/Annonce";
-import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/server/auth";
+import { ApiError, assertSameOrigin, handler, json } from "@/lib/server/http";
+import { createListing, listByIds, listListings } from "@/lib/server/listings";
+import { rateLimit } from "@/lib/server/rateLimit";
+import { listQuerySchema, listingSchema } from "@/lib/validation";
+import { MAX_PHOTOS } from "@/lib/constants";
 
-// SÉCURITÉ MENTOR : On force le dynamisme pour que chaque vente soit instantanée
-export const dynamic = 'force-dynamic';
-export const fetchCache = 'force-no-store';
-export const maxDuration = 60;
+// Liste paginée (recherche, catégorie, lieu) ou, avec ?ids=a,b,c, les annonces mises en favori.
+export const GET = handler(async (req: Request) => {
+  const params = new URL(req.url).searchParams;
+  const ids = params.get("ids");
+  if (ids !== null) return json({ items: await listByIds(ids.split(",")), nextCursor: null });
+  const query = listQuerySchema.parse(Object.fromEntries(params));
+  return json(await listListings(query));
+});
 
-// 1. PUBLIER (POST)
-export async function POST(request: Request) {
-  try {
-    await dbConnect();
-    const data = await request.json();
+// Publication : formulaire multipart (champs + 1 à 4 photos).
+export const POST = handler(async (req: Request) => {
+  assertSameOrigin(req);
+  const user = await requireUser();
+  const limit = rateLimit(`publish:${user.id}`, 20, 24 * 60 * 60 * 1000);
+  if (!limit.ok) throw new ApiError(429, "Tu as publié beaucoup d'annonces aujourd'hui, réessaie demain.");
 
-    const cleanData = {
-      titre: data.titre.trim().toUpperCase(),
-      prix: Math.round(Math.abs(Number(data.prix))),
-      // PIVOT UNIVERSITAIRE : On enregistre le campus/hub à la place de la ville
-      localisation: data.localisation || "HORS CAMPUS", 
-      image: data.image,
-      whatsapp: data.whatsapp,
-      vendeur: data.vendeur,
-      statut: "disponible", // On s'assure de l'état initial
-      description: data.description ? data.description.substring(0, 500) : ""
-    };
-
-    const nouvelleAnnonce = await Annonce.create(cleanData);
-    return NextResponse.json(nouvelleAnnonce, { status: 201 });
-  } catch (error) {
-    console.error("ERREUR POST ANNONCE:", error);
-    return NextResponse.json({ error: "Erreur Publication" }, { status: 500 });
-  }
-}
-
-// 2. RÉCUPÉRER (GET) - VERSION "VÉRITÉ ABSOLUE"
-export async function GET() {
-  try {
-    await dbConnect();
-
-    // STRATÉGIE DE FIABILITÉ :
-    // - On inclut impérativement "localisation" et "statut" dans le .select()
-    // - On trie par date de création décroissante
-    const annonces = await Annonce.find({})
-      .sort({ createdAt: -1 })
-      .select("titre prix image localisation whatsapp statut") // MAJ ici
-      .lean(); 
-
-    // ANTICACHE RADICAL : On interdit au navigateur et au serveur de mémoriser
-    return new NextResponse(JSON.stringify(annonces), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-      },
-    });
-  } catch (error) {
-    console.error("ERREUR GET ANNONCES:", error);
-    return NextResponse.json({ error: "Erreur Récupération" }, { status: 500 });
-  }
-}
+  const length = Number(req.headers.get("content-length") || 0);
+  if (length > (MAX_PHOTOS * 8 + 1) * 1024 * 1024) throw new ApiError(413, "Envoi trop volumineux");
+  const form = await req.formData().catch(() => {
+    throw new ApiError(400, "Formulaire invalide");
+  });
+  const input = listingSchema.parse({
+    titre: form.get("titre"),
+    prix: form.get("prix"),
+    categorie: form.get("categorie"),
+    etat: form.get("etat"),
+    localisation: form.get("localisation"),
+    description: form.get("description") ?? "",
+  });
+  const files = form.getAll("photos").filter((f): f is File => f instanceof File);
+  const id = await createListing(user, input, files);
+  return json({ id }, 201);
+});
