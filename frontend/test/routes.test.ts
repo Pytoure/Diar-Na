@@ -227,6 +227,16 @@ describe("administration", () => {
     expect(admin.role).toBe("admin");
     expect(jar.has("dn_session")).toBe(true);
   });
+  it("pardonne les erreurs de saisie de Render (guillemets, espaces, NOM=valeur)", async () => {
+    for (const raw of ['"Super-Admin-2026!"', " Super-Admin-2026!\n", "ADMIN_PASSWORD=Super-Admin-2026!"]) {
+      process.env.ADMIN_PASSWORD = raw;
+      expect((await adminLoginRoute.POST(post({ email: " tourebirame07@gmail.com ", password: "Super-Admin-2026! " }))).status).toBe(200);
+    }
+    process.env.ADMIN_EMAIL = "'tourebirame07@gmail.com'";
+    expect((await superLogin()).status).toBe(200);
+    process.env.ADMIN_EMAIL = "tourebirame07@gmail.com";
+    process.env.ADMIN_PASSWORD = "Super-Admin-2026!";
+  });
   it("crée un étudiant (email UIDT exigé) et un admin (tout email)", async () => {
     await superLogin();
     expect((await adminUsers.POST(post({ role: "user", nom: "Nouvel Étudiant", email: "nouveau@gmail.com", tel: "771010101", password: "campus2026" }))).status).toBe(400);
